@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fintransfer-postgres
+    environment:
+      POSTGRES_DB: fintransfer
+      POSTGRES_USER: fintransfer
+      POSTGRES_PASSWORD: fintransfer
+    ports:
+      - "5432:5432"
+    volumes:
+      - fintransfer-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintransfer -d fintransfer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional: the backend itself. Start it with:  docker compose --profile app up --build
+  backend:
+    profiles: ["app"]
+    build: .
+    container_name: fintransfer-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/fintransfer
+      DB_USERNAME: fintransfer
+      DB_PASSWORD: fintransfer
+    ports:
+      - "8080:8080"
+
+volumes:
+  fintransfer-pgdata:

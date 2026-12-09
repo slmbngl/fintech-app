@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import { get, qs } from '../api'
+import type { AccountMovement, PeriodReport, Summary } from '../types'
+import { errorText, money, NoticeBox, type Directory, type Notice } from '../util'
+
+export default function Reports({ dir }: { dir: Directory }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [period, setPeriod] = useState('DAILY')
+  const [accountId, setAccountId] = useState('')
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [periodic, setPeriodic] = useState<PeriodReport | null>(null)
+  const [movement, setMovement] = useState<AccountMovement | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  async function run() {
+    setNotice(null)
+    try {
+      const range = { from, to }
+      const [s, p, m] = await Promise.all([
+        get<Summary>('/api/reports/summary' + qs(range)),
+        get<PeriodReport>('/api/reports/periodic' + qs({ period, ...range })),
+        accountId ? get<AccountMovement>(`/api/reports/accounts/${accountId}` + qs(range)) : Promise.resolve(null),
+      ])
+      setSummary(s)
+      setPeriodic(p)
+      setMovement(m)
+    } catch (e) {
+      setNotice({ kind: 'error', text: errorText(e) })
+    }
+  }
+
+  return (
+    <>
+      <section className="card">
+        <h2>Raporlar</h2>
+        <div className="grid">
+          <label>Başlangıç<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label>Bitiş<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label>Dönem
+            <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+              <option value="DAILY">Günlük</option>
+              <option value="WEEKLY">Haftalık</option>
+              <option value="MONTHLY">Aylık</option>
+            </select>
+          </label>
+          <label>Hesap hareketi (isteğe bağlı)
+            <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              <option value="">— seçilmedi —</option>
+              {dir.accounts.map((a) => <option key={a.id} value={a.id}>#{a.id} · {a.accountNumber} · {a.owner}</option>)}
+            </select>
+          </label>
+          <div className="actions"><button onClick={run}>Raporları getir</button></div>
+        </div>
+        <NoticeBox notice={notice} />
+        <p className="muted">Tutarlar yalnızca başarılı (SUCCESS) işlemleri kapsar. Tarihler UTC'ye göredir.</p>
+      </section>
+
+      {summary && (
+        <section className="card">
+          <h2>Genel özet</h2>
+          <div className="stats">
+            <Stat label="Toplam giriş" value={money(summary.totalInflow)} />
+            <Stat label="Toplam çıkış" value={money(summary.totalOutflow)} />
+            <Stat label="Net akış" value={money(summary.netFlow)} />
+            <Stat label="Transfer hacmi" value={money(summary.totalTransferVolume)} />
+            <Stat label="Başarılı" value={String(summary.successCount)} />
+            <Stat label="Başarısız" value={String(summary.failedCount)} />
+            <Stat label="Bekleyen" value={String(summary.pendingCount)} />
+          </div>
+        </section>
+      )}
+
+      {periodic && (
+        <section className="card">
+          <h2>Dönemsel rapor</h2>
+          <table>
+            <thead><tr><th>Dönem başı</th><th>Giriş</th><th>Çıkış</th><th>Transfer</th><th>Başarılı</th><th>Başarısız</th><th>Bekleyen</th></tr></thead>
+            <tbody>
+              {periodic.entries.map((e) => (
+                <tr key={e.periodStart}>
+                  <td>{e.periodStart}</td><td className="num">{money(e.totalInflow)}</td><td className="num">{money(e.totalOutflow)}</td>
+                  <td className="num">{money(e.totalTransferVolume)}</td><td>{e.successCount}</td><td>{e.failedCount}</td><td>{e.pendingCount}</td>
+                </tr>
+              ))}
+              {periodic.entries.length === 0 && <tr><td colSpan={7} className="muted">Bu aralıkta işlem yok.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {movement && (
+        <section className="card">
+          <h2>Hesap hareketi · {movement.accountNumber}</h2>
+          <div className="stats">
+            <Stat label="Güncel bakiye" value={money(movement.currentBalance)} />
+            <Stat label="Toplam alacak" value={money(movement.totalCredited)} />
+            <Stat label="Toplam borç" value={money(movement.totalDebited)} />
+            <Stat label="Net hareket" value={money(movement.netMovement)} />
+            <Stat label="Başarılı" value={String(movement.successCount)} />
+            <Stat label="Başarısız" value={String(movement.failedCount)} />
+          </div>
+          <table>
+            <thead><tr><th>Tür</th><th>Yön</th><th>Durum</th><th>Adet</th><th>Toplam tutar</th></tr></thead>
+            <tbody>
+              {movement.breakdown.map((b, i) => (
+                <tr key={i}><td>{b.type}</td><td>{b.direction === 'IN' ? 'Giriş' : 'Çıkış'}</td><td>{b.status}</td><td>{b.count}</td><td className="num">{money(b.totalAmount)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className="stat"><div className="stat-label">{label}</div><div className="stat-value">{value}</div></div>
+}

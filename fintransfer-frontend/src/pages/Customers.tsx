@@ -1,0 +1,84 @@
+import { useState, type FormEvent } from 'react'
+import { post, put } from '../api'
+import type { Customer } from '../types'
+import { dateTime, errorText, NoticeBox, type Directory, type Notice } from '../util'
+
+const empty = { firstName: '', lastName: '', email: '', phone: '' }
+
+export default function Customers({ dir }: { dir: Directory }) {
+  const [form, setForm] = useState(empty)
+  const [editId, setEditId] = useState<number | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const body = { ...form, phone: form.phone.trim() === '' ? null : form.phone }
+    try {
+      if (editId === null) {
+        const r = await post<Customer>('/api/customers', body)
+        setNotice({ kind: 'ok', text: `Müşteri oluşturuldu (#${r.data.id}). Hesap açmak için "Hesaplar" sekmesine geçin.` })
+      } else {
+        await put<Customer>(`/api/customers/${editId}`, body)
+        setNotice({ kind: 'ok', text: `Müşteri #${editId} güncellendi.` })
+      }
+      setForm(empty)
+      setEditId(null)
+      await dir.reload()
+    } catch (err) {
+      setNotice({ kind: 'error', text: errorText(err) })
+    }
+  }
+
+  function edit(c: Customer) {
+    setEditId(c.id)
+    setForm({ firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone ?? '' })
+    setNotice(null)
+  }
+
+  return (
+    <>
+      <section className="card">
+        <h2>{editId === null ? 'Yeni müşteri' : `Müşteri #${editId} düzenle`}</h2>
+        <form onSubmit={submit} className="grid">
+          <label>Ad<input value={form.firstName} onChange={set('firstName')} required /></label>
+          <label>Soyad<input value={form.lastName} onChange={set('lastName')} required /></label>
+          <label>E-posta<input type="email" value={form.email} onChange={set('email')} required /></label>
+          <label>Telefon<input value={form.phone} onChange={set('phone')} placeholder="+905551112233" /></label>
+          <div className="actions">
+            <button type="submit">{editId === null ? 'Oluştur' : 'Kaydet'}</button>
+            {editId !== null && (
+              <button type="button" className="secondary" onClick={() => { setEditId(null); setForm(empty) }}>
+                Vazgeç
+              </button>
+            )}
+          </div>
+        </form>
+        <NoticeBox notice={notice} />
+      </section>
+
+      <section className="card">
+        <h2>Müşteriler ({dir.customers.length})</h2>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Ad Soyad</th><th>E-posta</th><th>Telefon</th><th>Oluşturma</th><th></th></tr>
+          </thead>
+          <tbody>
+            {dir.customers.map((c) => (
+              <tr key={c.id}>
+                <td>{c.id}</td>
+                <td>{c.firstName} {c.lastName}</td>
+                <td>{c.email}</td>
+                <td>{c.phone ?? '—'}</td>
+                <td>{dateTime(c.createdAt)}</td>
+                <td><button className="link" onClick={() => edit(c)}>Düzenle</button></td>
+              </tr>
+            ))}
+            {dir.customers.length === 0 && <tr><td colSpan={6} className="muted">Henüz müşteri yok.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+    </>
+  )
+}
