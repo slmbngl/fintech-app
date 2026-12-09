@@ -24,12 +24,28 @@ export interface ApiResult<T> {
   replayed: boolean
 }
 
+let token: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export function setToken(value: string | null) {
+  token = value
+}
+
+/** Cagrilir: token suresi dolmus / gecersiz (login istegi haric). */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler
+}
+
 async function call<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<ApiResult<T>> {
   let res: Response
   try {
     res = await fetch(url, {
       method,
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
@@ -37,6 +53,7 @@ async function call<T>(method: string, url: string, body?: unknown, headers: Rec
   }
   const text = await res.text()
   const json = text ? JSON.parse(text) : undefined
+  if (res.status === 401 && token && !url.endsWith('/api/auth/login')) onUnauthorized?.()
   if (!res.ok) throw new ApiError(res.status, json)
   return { data: json as T, status: res.status, replayed: res.headers.get('Idempotent-Replayed') === 'true' }
 }

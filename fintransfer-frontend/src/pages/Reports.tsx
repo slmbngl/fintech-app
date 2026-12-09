@@ -3,7 +3,7 @@ import { get, qs } from '../api'
 import type { AccountMovement, PeriodReport, Summary } from '../types'
 import { errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
-export default function Reports({ dir }: { dir: Directory }) {
+export default function Reports({ dir, manager }: { dir: Directory; manager: boolean }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [period, setPeriod] = useState('DAILY')
@@ -15,11 +15,16 @@ export default function Reports({ dir }: { dir: Directory }) {
 
   async function run() {
     setNotice(null)
+    if (!manager && !accountId) {
+      setNotice({ kind: 'error', text: 'Rapor için bir hesap seçin.' })
+      return
+    }
     try {
       const range = { from, to }
+      // Genel ozet ve donemsel raporlar yalnizca yoneticiye aciktir.
       const [s, p, m] = await Promise.all([
-        get<Summary>('/api/reports/summary' + qs(range)),
-        get<PeriodReport>('/api/reports/periodic' + qs({ period, ...range })),
+        manager ? get<Summary>('/api/reports/summary' + qs(range)) : Promise.resolve(null),
+        manager ? get<PeriodReport>('/api/reports/periodic' + qs({ period, ...range })) : Promise.resolve(null),
         accountId ? get<AccountMovement>(`/api/reports/accounts/${accountId}` + qs(range)) : Promise.resolve(null),
       ])
       setSummary(s)
@@ -37,16 +42,16 @@ export default function Reports({ dir }: { dir: Directory }) {
         <div className="grid">
           <label>Başlangıç<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label>Bitiş<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          <label>Dönem
+          {manager && <label>Dönem
             <select value={period} onChange={(e) => setPeriod(e.target.value)}>
               <option value="DAILY">Günlük</option>
               <option value="WEEKLY">Haftalık</option>
               <option value="MONTHLY">Aylık</option>
             </select>
-          </label>
-          <label>Hesap hareketi (isteğe bağlı)
+          </label>}
+          <label>{manager ? 'Hesap hareketi (isteğe bağlı)' : 'Hesap'}
             <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">— seçilmedi —</option>
+              <option value="">{manager ? '— seçilmedi —' : 'Hesap seçin'}</option>
               {dir.accounts.map((a) => <option key={a.id} value={a.id}>#{a.id} · {a.accountNumber} · {a.owner}</option>)}
             </select>
           </label>

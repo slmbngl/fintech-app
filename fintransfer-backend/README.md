@@ -90,12 +90,58 @@ Testlerin kapsadığı senaryolar:
 | `ApiIT` | HTTP seviyesinde tüm akış, hata kodları, Swagger UI ve OpenAPI erişilebilirliği |
 | `unit/*Test` | servis ve executor iş kuralları (Mockito), kilitleme sırası |
 
+## Kimlik doğrulama ve yetkilendirme
+
+İki rol vardır: **MANAGER** (hesap yöneticisi) ve **CUSTOMER** (müşteri). `POST /api/auth/login` e-posta ve şifre ile
+JWT token döner; token her istekte `Authorization: Bearer <token>` başlığıyla gönderilir. Token 60 dakika geçerlidir.
+
+**İlk yönetici:** Uygulama açılışında hiç yönetici yoksa bir tane oluşturulur. Varsayılan bilgiler geliştirme içindir:
+`manager@fintransfer.local` / `Manager123!` (`MANAGER_EMAIL` ve `MANAGER_PASSWORD` ortam değişkenleriyle değiştirilir).
+Token imzalama anahtarı `JWT_SECRET` ile verilir (en az 32 karakter); varsayılanı yalnızca yerel geliştirme içindir.
+
+**Müşteri girişi:** Yönetici müşteriyi oluştururken bir şifre belirler (`POST /api/customers` gövdesindeki `password`).
+Giriş e-postası müşterinin e-postasıdır; e-posta güncellenirse giriş e-postası da birlikte güncellenir.
+Girişi olmayan eski bir müşteri için veya şifre sıfırlamak için `PUT /api/customers/{id}/password` kullanılır.
+
+| İşlem | Yönetici | Müşteri |
+|---|---|---|
+| Müşteri oluşturma, güncelleme, listeleme, şifre belirleme | evet | hayır |
+| Hesap açma, hesabı aktif/pasif yapma | evet | hayır |
+| Müşteri / hesap detayı, bakiye, hesapların listesi | herkesinki | yalnızca kendisininki |
+| İşlem geçmişi (hesap ve müşteri bazlı), işlem detayı | herkesinki | yalnızca kendisininki |
+| Para yatırma, çekme, transfer | hayır | yalnızca kendi hesabından |
+| Ters kayıt (iptal) | evet | hayır |
+| Genel özet ve dönemsel raporlar | evet | hayır |
+| Hesap hareket raporu | herkesinki | yalnızca kendi hesabı |
+| Alıcı hesap sorgulama (`GET /api/accounts/lookup/{hesapNo}`) | evet | evet |
+
+Tasarım kararları:
+
+- **Yetki kontrolü sunucudadır.** Frontend'in menüleri gizlemesi güvenlik sayılmaz; her endpoint kuralı kendi üzerindeki
+  `@PreAuthorize` ile uygulanır. Sahiplik kontrolü `AccessGuard` sınıfındadır.
+- **Başkasının verisi 403 döner.** Olmayan bir kimlik de müşteri için 403 döner, böylece başka bir hesabın var olup olmadığı
+  sızmaz. Yöneticiler için olmayan kayıt 404'tür.
+- **Yönetici para hareketi yapmaz.** Yatırma, çekme ve transfer yalnızca müşterinin kendi hesabından yapılabilir. Yönetici
+  görüntüler, yönetir ve ters kayıt oluşturabilir.
+- **Transferde alıcı bakiyesi gizlenir.** Müşteri, başka bir müşteriye gönderdiği transferin yanıtında yalnızca kendi
+  bakiyesini görür; alıcı da gelen transferde göndericinin bakiyesini görmez. Alıcıyı doğrulamak için hesap numarasıyla
+  yalnızca kimlik, hesap numarası, kısaltılmış ad ("Ayşe Y.") ve durum döner.
+- **Şifreler BCrypt ile hashlenir.** Giriş hatası, e-posta mı şifre mi yanlış olduğunu belli etmez.
+- **Oturum yoktur** (stateless JWT): CSRF ve çerez gerekmez.
+
 ## Örnek API istekleri
 
+Aşağıdaki isteklerde `$MGR` yönetici, `$CUS` müşteri token'ıdır. Her isteğe `-H "Authorization: Bearer $TOKEN"` eklenir
+(kısalık için bazı örneklerde yazılmamıştır). Swagger'da sağ üstteki **Authorize** düğmesine token yapıştırılır.
+
 ```bash
-# Müşteri oluştur
-curl -X POST localhost:8080/api/customers -H 'Content-Type: application/json' \
-  -d '{"firstName":"Ayşe","lastName":"Yılmaz","email":"ayse@example.com","phone":"+905551112233"}'
+# Giriş (token'ı al)
+curl -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"manager@fintransfer.local","password":"Manager123!"}'
+
+# [yönetici] Müşteri oluştur (şifre ile birlikte)
+curl -X POST localhost:8080/api/customers -H 'Content-Type: application/json' -H "Authorization: Bearer $MGR" \
+  -d '{"firstName":"Ayşe","lastName":"Yılmaz","email":"ayse@example.com","phone":"+905551112233","password":"Sifre1234"}'
 
 # Aynı müşteriye iki hesap aç
 curl -X POST localhost:8080/api/customers/1/accounts
@@ -140,8 +186,9 @@ curl 'localhost:8080/api/reports/accounts/1'
 
 | Grup | Endpoint |
 |---|---|
-| Customers | `POST /api/customers`, `PUT /api/customers/{id}`, `GET /api/customers`, `GET /api/customers/{id}`, `GET\|POST /api/customers/{id}/accounts`, `GET /api/customers/{id}/transactions` |
-| Accounts | `GET /api/accounts/{id}`, `GET /api/accounts/{id}/balance`, `PATCH /api/accounts/{id}/status`, `GET /api/accounts/{id}/transactions` |
+| Auth | `POST /api/auth/login`, `GET /api/auth/me` |
+| Customers | `POST /api/customers`, `PUT /api/customers/{id}`, `PUT /api/customers/{id}/password`, `GET /api/customers`, `GET /api/customers/{id}`, `GET\|POST /api/customers/{id}/accounts`, `GET /api/customers/{id}/transactions` |
+| Accounts | `GET /api/accounts/lookup/{accountNumber}`, `GET /api/accounts/{id}`, `GET /api/accounts/{id}/balance`, `PATCH /api/accounts/{id}/status`, `GET /api/accounts/{id}/transactions` |
 | Transactions | `POST /api/transactions/deposit\|withdraw\|transfer`, `POST /api/transactions/{id}/reverse`, `GET /api/transactions/{id}`, `GET /api/transactions/reference/{ref}` |
 | Reports | `GET /api/reports/summary`, `GET /api/reports/periodic`, `GET /api/reports/accounts/{id}` |
 
@@ -152,6 +199,8 @@ curl 'localhost:8080/api/reports/accounts/1'
 | 201 | İşlem / kayıt oluşturuldu |
 | 200 | Aynı `Idempotency-Key` ile tekrarlanan istek: ilk sonuç döner, `Idempotent-Replayed: true` başlığı eklenir, para taşınmaz |
 | 400 | Doğrulama hatası, geçersiz tutar, aynı hesaba transfer, eksik `Idempotency-Key` |
+| 401 | Token yok / geçersiz / süresi dolmuş, ya da e-posta veya şifre hatalı |
+| 403 | Rolün bu işleme yetkisi yok ya da kayıt başka bir müşteriye ait |
 | 404 | Müşteri / hesap / işlem bulunamadı |
 | 409 | E-posta zaten kayıtlı, idempotency anahtarı farklı içerikle kullanıldı, işlem zaten reverse edildi |
 | 422 | Yetersiz bakiye, pasif hesap (işlem `FAILED` olarak kaydedilir) |
@@ -241,6 +290,5 @@ yapılır. Filtre ve rapor tarihleri UTC ve uçlar dahildir.
 
 ### Bilinçli olarak yapılmayanlar
 
-- Kimlik doğrulama / yetkilendirme kapsam dışıdır.
+- Şifre değiştirme (müşterinin kendi şifresini değiştirmesi), token yenileme ve hesap kilitleme yoktur; şifreyi yönetici sıfırlar.
 - Çoklu para birimi yoktur (tüm tutarlar tek para biriminde).
-- Frontend bu aşamada geliştirilmemiştir.

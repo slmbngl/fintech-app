@@ -7,7 +7,8 @@ services:
       POSTGRES_USER: fintransfer
       POSTGRES_PASSWORD: fintransfer
     ports:
-      - "5432:5432"
+      # Soldaki sayi bilgisayarinizdaki port. 5432 doluysa: POSTGRES_PORT=5433 docker compose up -d postgres
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - fintransfer-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -28,6 +29,10 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/fintransfer
       DB_USERNAME: fintransfer
       DB_PASSWORD: fintransfer
+      # Gercek kullanimda mutlaka degistirin (JWT_SECRET en az 32 karakter olmali).
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-please-change-0123456789}
+      MANAGER_EMAIL: ${MANAGER_EMAIL:-manager@fintransfer.local}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:-Manager123!}
     ports:
       - "8080:8080"
 

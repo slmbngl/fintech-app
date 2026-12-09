@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +36,7 @@ public class ReportController {
     }
 
     @GetMapping("/summary")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Overall summary",
             description = "Total inflow (money entering the system), total outflow (money leaving it), transfer "
                     + "volume, and the number of SUCCESS / FAILED / PENDING transactions. Amounts only count "
@@ -50,6 +52,7 @@ public class ReportController {
     }
 
     @GetMapping("/periodic")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Daily, weekly or monthly transaction report",
             description = "Groups transactions by day, week (starting Monday) or month. Each entry has inflow, "
                     + "outflow, transfer volume and status counts. Periods without transactions are omitted.")
@@ -66,6 +69,7 @@ public class ReportController {
     }
 
     @GetMapping("/accounts/{accountId}")
+    @PreAuthorize("hasRole('MANAGER') or @access.ownsAccount(#accountId)")
     @Operation(summary = "Account movement report",
             description = "Money credited to / debited from the account, success and failure counts, and a "
                     + "breakdown by transaction type, direction (IN / OUT) and status.")

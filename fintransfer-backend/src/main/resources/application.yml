@@ -35,6 +35,15 @@ management:
       exposure:
         include: health,info
 
+app:
+  security:
+    # HS256 signing key, at least 32 bytes. Set JWT_SECRET outside local development.
+    jwt-secret: ${JWT_SECRET:dev-only-secret-please-change-0123456789}
+    jwt-ttl: 60m
+    # First account manager, created at startup only when no manager exists yet.
+    bootstrap-manager-email: ${MANAGER_EMAIL:manager@fintransfer.local}
+    bootstrap-manager-password: ${MANAGER_PASSWORD:Manager123!}
+
 springdoc:
   swagger-ui:
     # default path (/swagger-ui.html) redirects to /swagger-ui/index.html, which is served by the Swagger UI webjar

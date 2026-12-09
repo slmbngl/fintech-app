@@ -1,15 +1,20 @@
 import { useState, type FormEvent } from 'react'
-import { ApiError, post } from '../api'
-import type { Transaction } from '../types'
+import { ApiError, get, post } from '../api'
+import type { AccountLookup, Transaction } from '../types'
 import { AccountSelect, Badge, errorText, money, newKey, NoticeBox, type Directory, type Notice } from '../util'
 
 type Mode = 'deposit' | 'withdraw' | 'transfer'
+type Recipient = 'own' | 'other'
 const TITLES: Record<Mode, string> = { deposit: 'Para yatır', withdraw: 'Para çek', transfer: 'Transfer' }
 
+/** Musteri islemleri: yalnizca kendi hesaplarindan. Baska bir musteriye transferde alici hesap numarasiyla dogrulanir. */
 export default function Operations({ dir }: { dir: Directory }) {
   const [mode, setMode] = useState<Mode>('transfer')
   const [source, setSource] = useState('')
-  const [target, setTarget] = useState('')
+  const [recipient, setRecipient] = useState<Recipient>('own')
+  const [ownTarget, setOwnTarget] = useState('')
+  const [number, setNumber] = useState('')
+  const [found, setFound] = useState<AccountLookup | null>(null)
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
   const [notice, setNotice] = useState<Notice>(null)
@@ -19,17 +24,36 @@ export default function Operations({ dir }: { dir: Directory }) {
   // ve backend parayi ikinci kez hareket ettirmez. Kesin sonuc (basari / is kurali reddi) gelince yenilenir.
   const [key, setKey] = useState(newKey())
 
+  async function lookup() {
+    setFound(null)
+    setNotice(null)
+    try {
+      setFound(await get<AccountLookup>(`/api/accounts/lookup/${encodeURIComponent(number.trim())}`))
+    } catch (e) {
+      setNotice({ kind: 'error', text: errorText(e) })
+    }
+  }
+
+  const targetId = recipient === 'own' ? ownTarget : found ? String(found.id) : ''
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
+    if (mode === 'transfer' && !targetId) {
+      setNotice({ kind: 'error', text: recipient === 'own' ? 'Alıcı hesabı seçin.' : 'Önce alıcı hesap numarasını doğrulayın.' })
+      return
+    }
     setBusy(true)
     setNotice(null)
     const desc = description.trim() === '' ? null : description
     try {
       let r
-      if (mode === 'deposit') r = await post<Transaction>('/api/transactions/deposit', { accountId: Number(source), amount, description: desc }, key)
-      else if (mode === 'withdraw') r = await post<Transaction>('/api/transactions/withdraw', { accountId: Number(source), amount, description: desc }, key)
-      else r = await post<Transaction>('/api/transactions/transfer', { sourceAccountId: Number(source), targetAccountId: Number(target), amount, description: desc }, key)
+      if (mode === 'transfer') {
+        r = await post<Transaction>('/api/transactions/transfer',
+          { sourceAccountId: Number(source), targetAccountId: Number(targetId), amount, description: desc }, key)
+      } else {
+        r = await post<Transaction>(`/api/transactions/${mode}`, { accountId: Number(source), amount, description: desc }, key)
+      }
       setLast(r.data)
       setNotice({
         kind: 'ok',
@@ -50,8 +74,7 @@ export default function Operations({ dir }: { dir: Directory }) {
     }
   }
 
-  const sourceLabel = mode === 'transfer' ? 'Gönderen hesap' : 'Hesap'
-  const targets = dir.accounts.filter((a) => String(a.id) !== source)
+  const otherOwn = dir.accounts.filter((a) => String(a.id) !== source)
 
   return (
     <section className="card">
@@ -63,9 +86,38 @@ export default function Operations({ dir }: { dir: Directory }) {
         ))}
       </div>
       <form onSubmit={submit} className="grid">
-        <label>{sourceLabel}<AccountSelect value={source} onChange={setSource} accounts={dir.accounts} /></label>
+        <label>{mode === 'transfer' ? 'Gönderen hesabım' : 'Hesabım'}
+          <AccountSelect value={source} onChange={setSource} accounts={dir.accounts} />
+        </label>
+
         {mode === 'transfer' && (
-          <label>Alıcı hesap<AccountSelect value={target} onChange={setTarget} accounts={targets} placeholder="Alıcı hesap seçin" /></label>
+          <>
+            <label>Alıcı
+              <select value={recipient} onChange={(e) => { setRecipient(e.target.value as Recipient); setNotice(null) }}>
+                <option value="own">Kendi hesaplarım arası</option>
+                <option value="other">Başka bir müşteri (hesap numarası ile)</option>
+              </select>
+            </label>
+            {recipient === 'own' ? (
+              <label>Alıcı hesabım
+                <AccountSelect value={ownTarget} onChange={setOwnTarget} accounts={otherOwn} placeholder="Alıcı hesap seçin" />
+              </label>
+            ) : (
+              <label>Alıcı hesap numarası
+                <div className="row">
+                  <input value={number} onChange={(e) => { setNumber(e.target.value); setFound(null) }} placeholder="1000000002" />
+                  <button type="button" className="secondary" onClick={lookup} disabled={!number.trim()}>Doğrula</button>
+                </div>
+              </label>
+            )}
+          </>
+        )}
+
+        {mode === 'transfer' && recipient === 'other' && found && (
+          <div className="notice ok wide">
+            Alıcı: {found.ownerName} · {found.accountNumber}
+            {found.status === 'INACTIVE' ? ' (pasif hesap: işlem reddedilir)' : ''}
+          </div>
         )}
         <label>Tutar<input type="number" step="0.01" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required /></label>
         <label>Açıklama<input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={255} /></label>
@@ -80,8 +132,8 @@ export default function Operations({ dir }: { dir: Directory }) {
               <tr><th>Referans</th><td>{last.reference}</td></tr>
               <tr><th>Tür / Durum</th><td>{last.type} <Badge value={last.status} /></td></tr>
               <tr><th>Tutar</th><td>{money(last.amount)}</td></tr>
-              {last.sourceAccountId && <tr><th>Gönderen #{last.sourceAccountId} sonrası bakiye</th><td>{money(last.sourceBalanceAfter)}</td></tr>}
-              {last.targetAccountId && <tr><th>Alıcı #{last.targetAccountId} sonrası bakiye</th><td>{money(last.targetBalanceAfter)}</td></tr>}
+              {last.sourceBalanceAfter !== null && <tr><th>İşlem sonrası bakiye (gönderen hesap)</th><td>{money(last.sourceBalanceAfter)}</td></tr>}
+              {last.targetBalanceAfter !== null && <tr><th>İşlem sonrası bakiye (alıcı hesap)</th><td>{money(last.targetBalanceAfter)}</td></tr>}
             </tbody>
           </table>
         </div>

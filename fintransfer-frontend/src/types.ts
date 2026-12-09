@@ -108,3 +108,21 @@ export interface BalanceLike {
   status: AccountStatus
   queriedAt: string
 }
+
+export type Role = 'MANAGER' | 'CUSTOMER'
+
+export interface LoginResponse {
+  token: string
+  tokenType: string
+  expiresAt: string
+  email: string
+  role: Role
+  customerId: number | null
+}
+
+export interface AccountLookup {
+  id: number
+  accountNumber: string
+  ownerName: string
+  status: AccountStatus
+}

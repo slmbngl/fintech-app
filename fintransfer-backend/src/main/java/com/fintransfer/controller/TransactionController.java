@@ -8,6 +8,7 @@ import com.fintransfer.dto.request.TransferRequest;
 import com.fintransfer.dto.request.WithdrawRequest;
 import com.fintransfer.dto.response.TransactionResponse;
 import com.fintransfer.exception.ApiErrorResponse;
+import com.fintransfer.security.AccessGuard;
 import com.fintransfer.service.TransactionQueryService;
 import com.fintransfer.service.TransactionResult;
 import com.fintransfer.service.TransactionService;
@@ -21,6 +22,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,14 +42,17 @@ public class TransactionController {
 
     private final TransactionService transactionService;
     private final TransactionQueryService transactionQueryService;
+    private final AccessGuard accessGuard;
 
     public TransactionController(TransactionService transactionService,
-                                 TransactionQueryService transactionQueryService) {
+                                 TransactionQueryService transactionQueryService, AccessGuard accessGuard) {
+        this.accessGuard = accessGuard;
         this.transactionService = transactionService;
         this.transactionQueryService = transactionQueryService;
     }
 
     @PostMapping("/deposit")
+    @PreAuthorize("hasRole('CUSTOMER') and @access.ownsAccount(#request.accountId())")
     @Operation(summary = "Deposit money into an account",
             description = "Adds the amount to the account balance. Rejected if the account is INACTIVE. "
                     + "Optional Idempotency-Key header makes retries safe.")
@@ -67,6 +73,7 @@ public class TransactionController {
     }
 
     @PostMapping("/withdraw")
+    @PreAuthorize("hasRole('CUSTOMER') and @access.ownsAccount(#request.accountId())")
     @Operation(summary = "Withdraw money from an account",
             description = "Subtracts the amount from the balance. Rejected when the balance is insufficient or "
                     + "the account is INACTIVE; the rejection is stored as a FAILED transaction and the balance "
@@ -87,6 +94,7 @@ public class TransactionController {
     }
 
     @PostMapping("/transfer")
+    @PreAuthorize("hasRole('CUSTOMER') and @access.ownsAccount(#request.sourceAccountId())")
     @Operation(summary = "Transfer money between two accounts",
             description = "Atomically debits the source and credits the target. Both accounts are locked in "
                     + "ascending id order (no deadlocks). The Idempotency-Key header is REQUIRED: sending the same "
@@ -112,6 +120,7 @@ public class TransactionController {
     }
 
     @PostMapping("/{id}/reverse")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Reverse a transaction",
             description = "Appends a compensating REVERSAL entry that moves the money back. The original record "
                     + "is never changed or deleted. Only SUCCESS transactions that are not reversals themselves "
@@ -133,27 +142,30 @@ public class TransactionController {
     }
 
     @GetMapping("/{id}")
+    @PostAuthorize("hasRole('MANAGER') or @access.involvesOwnAccount(returnObject)")
     @Operation(summary = "Get transaction details by id")
     @ApiResponse(responseCode = "404", description = "Transaction not found",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public TransactionResponse getById(@PathVariable Long id) {
-        return transactionQueryService.getById(id);
+        return accessGuard.mask(transactionQueryService.getById(id));
     }
 
     @GetMapping("/reference/{reference}")
+    @PostAuthorize("hasRole('MANAGER') or @access.involvesOwnAccount(returnObject)")
     @Operation(summary = "Get transaction details by reference number")
     @ApiResponse(responseCode = "404", description = "Transaction not found",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public TransactionResponse getByReference(@PathVariable String reference) {
-        return transactionQueryService.getByReference(reference);
+        return accessGuard.mask(transactionQueryService.getByReference(reference));
     }
 
     private ResponseEntity<TransactionResponse> toResponse(TransactionResult result) {
+        TransactionResponse body = accessGuard.mask(result.transaction());
         if (result.replayed()) {
-            return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(result.transaction());
+            return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(body);
         }
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath().path("/api/transactions/{id}")
-                .buildAndExpand(result.transaction().id()).toUri();
-        return ResponseEntity.created(location).body(result.transaction());
+                .buildAndExpand(body.id()).toUri();
+        return ResponseEntity.created(location).body(body);
     }
 }

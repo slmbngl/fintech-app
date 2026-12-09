@@ -16,6 +16,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByCustomerIdOrderByIdAsc(Long customerId);
 
+    boolean existsByIdAndCustomerId(Long id, Long customerId);
+
+    Optional<Account> findByAccountNumber(String accountNumber);
+
     /**
      * Loads the account and takes a row-level write lock ({@code SELECT ... FOR UPDATE} semantics)
      * that is held until the surrounding transaction ends.

@@ -14,6 +14,10 @@ public class ResourceNotFoundException extends BusinessException {
         return new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found: " + id);
     }
 
+    public static ResourceNotFoundException accountByNumber(String accountNumber) {
+        return new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found: " + accountNumber);
+    }
+
     public static ResourceNotFoundException transaction(Long id) {
         return new ResourceNotFoundException(ErrorCode.TRANSACTION_NOT_FOUND, "Transaction not found: " + id);
     }

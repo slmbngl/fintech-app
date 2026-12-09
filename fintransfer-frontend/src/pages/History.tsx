@@ -5,7 +5,7 @@ import { Badge, dateTime, errorText, money, newKey, NoticeBox, type Directory, t
 
 type Scope = 'account' | 'customer'
 
-export default function History({ dir }: { dir: Directory }) {
+export default function History({ dir, manager }: { dir: Directory; manager: boolean }) {
   const [scope, setScope] = useState<Scope>('account')
   const [id, setId] = useState('')
   const [f, setF] = useState({ type: '', status: '', from: '', to: '', minAmount: '', maxAmount: '' })
@@ -125,7 +125,7 @@ export default function History({ dir }: { dir: Directory }) {
                   <td>{t.sourceAccountId ?? '—'}</td>
                   <td>{t.targetAccountId ?? '—'}</td>
                   <td>{t.status === 'FAILED' ? <span className="err">{t.failureCode}: {t.failureReason}</span> : t.description ?? ''}</td>
-                  <td>{t.status === 'SUCCESS' && t.type !== 'REVERSAL' && <button className="link" onClick={() => reverse(t)}>Ters kayıt</button>}</td>
+                  <td>{manager && t.status === 'SUCCESS' && t.type !== 'REVERSAL' && <button className="link" onClick={() => reverse(t)}>Ters kayıt</button>}</td>
                 </tr>
               ))}
               {data.content.length === 0 && <tr><td colSpan={9} className="muted">Kayıt bulunamadı.</td></tr>}

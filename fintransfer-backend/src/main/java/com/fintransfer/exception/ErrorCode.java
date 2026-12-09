@@ -17,6 +17,9 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST),
     RESOURCE_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
     DATA_CONFLICT(HttpStatus.CONFLICT),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED),
+    FORBIDDEN(HttpStatus.FORBIDDEN),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus httpStatus;

@@ -3,7 +3,7 @@ import { post, put } from '../api'
 import type { Customer } from '../types'
 import { dateTime, errorText, NoticeBox, type Directory, type Notice } from '../util'
 
-const empty = { firstName: '', lastName: '', email: '', phone: '' }
+const empty = { firstName: '', lastName: '', email: '', phone: '', password: '' }
 
 export default function Customers({ dir }: { dir: Directory }) {
   const [form, setForm] = useState(empty)
@@ -14,10 +14,11 @@ export default function Customers({ dir }: { dir: Directory }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const body = { ...form, phone: form.phone.trim() === '' ? null : form.phone }
+    const { password, ...profile } = form
+    const body = { ...profile, phone: form.phone.trim() === '' ? null : form.phone }
     try {
       if (editId === null) {
-        const r = await post<Customer>('/api/customers', body)
+        const r = await post<Customer>('/api/customers', { ...body, password })
         setNotice({ kind: 'ok', text: `Müşteri oluşturuldu (#${r.data.id}). Hesap açmak için "Hesaplar" sekmesine geçin.` })
       } else {
         await put<Customer>(`/api/customers/${editId}`, body)
@@ -31,9 +32,20 @@ export default function Customers({ dir }: { dir: Directory }) {
     }
   }
 
+  async function resetPassword(c: Customer) {
+    const password = window.prompt(`${c.firstName} ${c.lastName} için yeni giriş şifresi (en az 8 karakter):`, '')
+    if (password === null) return
+    try {
+      await put<void>(`/api/customers/${c.id}/password`, { password })
+      setNotice({ kind: 'ok', text: `Müşteri #${c.id} için şifre ayarlandı.` })
+    } catch (err) {
+      setNotice({ kind: 'error', text: errorText(err) })
+    }
+  }
+
   function edit(c: Customer) {
     setEditId(c.id)
-    setForm({ firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone ?? '' })
+    setForm({ firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone ?? '', password: '' })
     setNotice(null)
   }
 
@@ -46,6 +58,11 @@ export default function Customers({ dir }: { dir: Directory }) {
           <label>Soyad<input value={form.lastName} onChange={set('lastName')} required /></label>
           <label>E-posta<input type="email" value={form.email} onChange={set('email')} required /></label>
           <label>Telefon<input value={form.phone} onChange={set('phone')} placeholder="+905551112233" /></label>
+          {editId === null && (
+            <label>Giriş şifresi (en az 8 karakter)
+              <input type="password" value={form.password} onChange={set('password')} minLength={8} maxLength={72} required />
+            </label>
+          )}
           <div className="actions">
             <button type="submit">{editId === null ? 'Oluştur' : 'Kaydet'}</button>
             {editId !== null && (
@@ -72,7 +89,10 @@ export default function Customers({ dir }: { dir: Directory }) {
                 <td>{c.email}</td>
                 <td>{c.phone ?? '—'}</td>
                 <td>{dateTime(c.createdAt)}</td>
-                <td><button className="link" onClick={() => edit(c)}>Düzenle</button></td>
+                <td className="actions">
+                  <button className="link" onClick={() => edit(c)}>Düzenle</button>
+                  <button className="link" onClick={() => resetPassword(c)}>Şifre belirle</button>
+                </td>
               </tr>
             ))}
             {dir.customers.length === 0 && <tr><td colSpan={6} className="muted">Henüz müşteri yok.</td></tr>}

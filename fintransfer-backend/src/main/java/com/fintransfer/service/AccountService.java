@@ -2,6 +2,7 @@ package com.fintransfer.service;
 
 import java.util.List;
 
+import com.fintransfer.dto.response.AccountLookupResponse;
 import com.fintransfer.dto.response.AccountResponse;
 import com.fintransfer.dto.response.BalanceResponse;
 import com.fintransfer.entity.Account;
@@ -71,5 +72,17 @@ public class AccountService {
     private Account findOrThrow(Long accountId) {
         return accountRepository.findById(accountId)
                 .orElseThrow(() -> ResourceNotFoundException.account(accountId));
+    }
+
+    /** Minimal public view of an account by its number, so a customer can verify a transfer recipient. */
+    @Transactional(readOnly = true)
+    public AccountLookupResponse lookup(String accountNumber) {
+        String number = accountNumber.trim();
+        Account account = accountRepository.findByAccountNumber(number)
+                .orElseThrow(() -> ResourceNotFoundException.accountByNumber(number));
+        Customer owner = account.getCustomer();
+        String lastInitial = owner.getLastName().isEmpty() ? "" : " " + owner.getLastName().charAt(0) + ".";
+        return new AccountLookupResponse(account.getId(), account.getAccountNumber(),
+                owner.getFirstName() + lastInitial, account.getStatus());
     }
 }

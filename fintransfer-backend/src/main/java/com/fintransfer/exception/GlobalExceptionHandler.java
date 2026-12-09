@@ -13,6 +13,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -37,6 +38,12 @@ public class GlobalExceptionHandler {
                 .map(fe -> new ApiErrorResponse.FieldViolation(fe.getField(), fe.getDefaultMessage()))
                 .toList();
         return build(ErrorCode.VALIDATION_ERROR, "Request validation failed", request, violations);
+    }
+
+    /** Thrown by @PreAuthorize / @PostAuthorize; without this handler the catch-all below would turn it into a 500. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return build(ErrorCode.FORBIDDEN, "You are not allowed to perform this operation", request, List.of());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

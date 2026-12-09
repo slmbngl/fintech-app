@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, get } from './api'
+import type { Session } from './auth'
 import type { Account, Customer, Page } from './types'
 
 export const money = (v: number | null | undefined) =>
@@ -29,22 +30,32 @@ export interface AccountOption extends Account {
   owner: string
 }
 
-/** Tum musterileri ve hesaplarini yukler (demo olcegi icin yeterli: ilk 100 musteri). */
-export function useDirectory() {
+/**
+ * Yonetici: tum musteriler ve hesaplari (ilk 100 musteri, demo olcegi icin yeterli).
+ * Musteri: yalnizca kendi kaydi ve hesaplari (backend baskasinin verisini zaten vermez).
+ */
+export function useDirectory(session: Session) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [accounts, setAccounts] = useState<AccountOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const isManager = session.role === 'MANAGER'
+  const ownId = session.customerId
 
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      const page = await get<Page<Customer>>('/api/customers?size=100&sort=id,desc')
-      const lists = await Promise.all(page.content.map((c) => get<Account[]>(`/api/customers/${c.id}/accounts`)))
+      let list: Customer[]
+      if (isManager) {
+        list = (await get<Page<Customer>>('/api/customers?size=100&sort=id,desc')).content
+      } else {
+        list = [await get<Customer>(`/api/customers/${ownId}`)]
+      }
+      const lists = await Promise.all(list.map((c) => get<Account[]>(`/api/customers/${c.id}/accounts`)))
       const all: AccountOption[] = []
-      page.content.forEach((c, i) => lists[i].forEach((a) => all.push({ ...a, owner: `${c.firstName} ${c.lastName}` })))
+      list.forEach((c, i) => lists[i].forEach((a) => all.push({ ...a, owner: `${c.firstName} ${c.lastName}` })))
       all.sort((a, b) => a.id - b.id)
-      setCustomers(page.content)
+      setCustomers(list)
       setAccounts(all)
       setError(null)
     } catch (e) {
@@ -52,7 +63,7 @@ export function useDirectory() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isManager, ownId])
 
   useEffect(() => {
     void reload()

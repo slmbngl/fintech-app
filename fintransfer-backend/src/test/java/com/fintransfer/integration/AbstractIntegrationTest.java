@@ -28,7 +28,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -93,6 +96,29 @@ public abstract class AbstractIntegrationTest {
     protected MockMvc mockMvc;
     @Autowired
     protected ObjectMapper objectMapper;
+
+    // ------------------------------------------------------------------ login helpers
+
+    /** The manager created at startup from the application.yml defaults (MANAGER_EMAIL / MANAGER_PASSWORD). */
+    protected static final String MANAGER_EMAIL = "manager@fintransfer.local";
+    protected static final String MANAGER_PASSWORD = "Manager123!";
+
+    protected String login(String email, String password) throws Exception {
+        String body = mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("email", email, "password", password))))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("token").asText();
+    }
+
+    protected String managerToken() throws Exception {
+        return login(MANAGER_EMAIL, MANAGER_PASSWORD);
+    }
+
+    protected static String bearer(String token) {
+        return "Bearer " + token;
+    }
 
     // ------------------------------------------------------------------ test data helpers
 
