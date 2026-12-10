@@ -139,10 +139,11 @@ class PasswordResetIT extends AbstractIntegrationTest {
         String email = registerLogin();
         Long userId = userRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
         Instant now = Instant.now();
-        tokenRepository.save(new PasswordResetToken(userId, PasswordResetService.hash("expired-token-value"),
+        String expiredToken = "expired-" + java.util.UUID.randomUUID();   // unique per run: the test DB is reused
+        tokenRepository.save(new PasswordResetToken(userId, PasswordResetService.hash(expiredToken),
                 now.minusSeconds(60), now.minusSeconds(1800)));
 
-        reset("expired-token-value", NEW_PASSWORD).andExpect(status().isBadRequest())
+        reset(expiredToken, NEW_PASSWORD).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_RESET_TOKEN"));
         loginAttempt(email, OLD_PASSWORD).andExpect(status().isOk());
     }
