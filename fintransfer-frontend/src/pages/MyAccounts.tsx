@@ -3,11 +3,30 @@ import { post } from '../api'
 import type { Account } from '../types'
 import { Badge, dateTime, errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
+const MASK = '*****'
+
 export default function MyAccounts({ dir }: { dir: Directory }) {
   const me = dir.customers[0]
   const total = dir.accounts.reduce((sum, a) => sum + a.balance, 0)
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState(false)
+  // Bakiyeler varsayilan olarak gizli; sayfadan cikinca yeniden gizlenir. Yeni acilan hesap da gizli baslar.
+  const [revealed, setRevealed] = useState<Set<number>>(new Set())
+
+  const allShown = dir.accounts.length > 0 && dir.accounts.every((a) => revealed.has(a.id))
+
+  function toggleOne(id: number) {
+    setRevealed((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setRevealed(allShown ? new Set() : new Set(dir.accounts.map((a) => a.id)))
+  }
 
   async function openAccount() {
     if (!me || busy) return
@@ -32,7 +51,15 @@ export default function MyAccounts({ dir }: { dir: Directory }) {
           <p className="muted">{me.email}{me.phone ? ` · ${me.phone}` : ''}</p>
           <div className="stats">
             <div className="stat"><div className="stat-label">Hesap sayısı</div><div className="stat-value">{dir.accounts.length}</div></div>
-            <div className="stat"><div className="stat-label">Toplam bakiye</div><div className="stat-value">{money(total)}</div></div>
+                        <div className="stat" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div className="stat-label">Toplam bakiye</div>
+                <div className="stat-value">{allShown ? money(total) : MASK}</div>
+              </div>
+              <button className="link" onClick={toggleAll} disabled={dir.accounts.length === 0}>
+                {allShown ? 'Tümünü gizle' : 'Tümünü göster'}
+              </button>
+            </div>
           </div>
         </section>
       )}
@@ -43,17 +70,22 @@ export default function MyAccounts({ dir }: { dir: Directory }) {
         </div>
         <NoticeBox notice={notice} />
         <table>
-          <thead><tr><th>Hesap no</th><th>Bakiye</th><th>Durum</th><th>Açılış</th></tr></thead>
+          <thead><tr><th>Hesap no</th><th>Bakiye</th><th>Durum</th><th>Açılış</th><th></th></tr></thead>
           <tbody>
             {dir.accounts.map((a) => (
               <tr key={a.id}>
                 <td>{a.accountNumber}</td>
-                <td className="num">{money(a.balance)}</td>
+                <td style={{ fontVariantNumeric: 'tabular-nums' }}>{revealed.has(a.id) ? money(a.balance) : MASK}</td>
                 <td><Badge value={a.status} /></td>
                 <td>{dateTime(a.createdAt)}</td>
+                <td className="actions">
+                  <button className="link" onClick={() => toggleOne(a.id)}>
+                    {revealed.has(a.id) ? 'Bakiyeyi gizle' : 'Bakiyeyi göster'}
+                  </button>
+                </td>
               </tr>
             ))}
-            {dir.accounts.length === 0 && <tr><td colSpan={4} className="muted">Henüz hesabınız yok. "Yeni hesap aç" ile ilk hesabınızı oluşturabilirsiniz.</td></tr>}
+            {dir.accounts.length === 0 && <tr><td colSpan={5} className="muted">Henüz hesabınız yok. "Yeni hesap aç" ile ilk hesabınızı oluşturabilirsiniz.</td></tr>}
           </tbody>
         </table>
       </section>

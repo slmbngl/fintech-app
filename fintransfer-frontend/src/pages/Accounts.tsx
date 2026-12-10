@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { get, patch, post } from '../api'
+import PasswordDialog from '../PasswordDialog'
 import type { Account, AccountStatus, BalanceLike } from '../types'
 import { Badge, dateTime, errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
@@ -7,6 +8,9 @@ export default function Accounts({ dir }: { dir: Directory }) {
   const [customerId, setCustomerId] = useState('')
   const [notice, setNotice] = useState<Notice>(null)
   const [balances, setBalances] = useState<Record<number, BalanceLike>>({})
+  // Bakiyeler varsayilan olarak gizli; yalnizca sifre dogrulanan hesaplar gorunur. Sayfadan cikinca sifirlanir.
+  const [revealed, setRevealed] = useState<Set<number>>(new Set())
+  const [target, setTarget] = useState<Account | null>(null)
 
   const shown = dir.accounts.filter((a) => !customerId || String(a.customerId) === customerId)
 
@@ -31,13 +35,24 @@ export default function Accounts({ dir }: { dir: Directory }) {
     }
   }
 
-  async function balance(a: Account) {
+  // Sifre dogrulandiktan sonra guncel bakiyeyi sunucudan alip gosterir.
+  async function reveal(a: Account) {
+    setTarget(null)
     try {
       const b = await get<BalanceLike>(`/api/accounts/${a.id}/balance`)
-      setBalances({ ...balances, [a.id]: b })
+      setBalances((prev) => ({ ...prev, [a.id]: b }))
+      setRevealed((prev) => new Set(prev).add(a.id))
     } catch (e) {
       setNotice({ kind: 'error', text: errorText(e) })
     }
+  }
+
+  function hide(a: Account) {
+    setRevealed((prev) => {
+      const next = new Set(prev)
+      next.delete(a.id)
+      return next
+    })
   }
 
   return (
@@ -65,11 +80,15 @@ export default function Accounts({ dir }: { dir: Directory }) {
               <td>{a.id}</td>
               <td>{a.accountNumber}</td>
               <td>{a.owner}</td>
-              <td className="num">{money(balances[a.id]?.balance ?? a.balance)}</td>
+              <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {revealed.has(a.id) ? money(balances[a.id]?.balance ?? a.balance) : '*****'}
+              </td>
               <td><Badge value={a.status} /></td>
               <td>{dateTime(a.createdAt)}</td>
               <td className="actions">
-                <button className="link" onClick={() => balance(a)}>Bakiye sorgula</button>
+                {revealed.has(a.id)
+                  ? <button className="link" onClick={() => hide(a)}>Gizle</button>
+                  : <button className="link" onClick={() => setTarget(a)}>Bakiye sorgula</button>}
                 <button className="link" onClick={() => toggle(a)}>{a.status === 'ACTIVE' ? 'Pasifleştir' : 'Aktifleştir'}</button>
               </td>
             </tr>
@@ -77,6 +96,13 @@ export default function Accounts({ dir }: { dir: Directory }) {
           {shown.length === 0 && <tr><td colSpan={7} className="muted">Hesap yok.</td></tr>}
         </tbody>
       </table>
+      {target && (
+        <PasswordDialog
+          title={`Bakiye · ${target.accountNumber}`}
+          onConfirmed={() => reveal(target)}
+          onCancel={() => setTarget(null)}
+        />
+      )}
     </section>
   )
 }

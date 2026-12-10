@@ -13,7 +13,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
   const [movement, setMovement] = useState<AccountMovement | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
 
-    // Son "Raporları getir" anındaki filtre: dosya, ekrandakiyle birebir aynı olsun diye bunu kullanırız.
+  // Son "Raporları getir" anındaki filtre: dosya, ekrandakiyle birebir aynı olsun diye bunu kullanırız.
   const [applied, setApplied] = useState<{ from: string; to: string; period: string; accountId: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [txs, setTxs] = useState<Page<Transaction> | null>(null)
@@ -29,13 +29,13 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
       setBusy(false)
     }
   }
-  
-    async function run() {
+
+  async function run() {
     setNotice(null)
     setApplied(null)
     if (!manager && !accountId) {
       setNotice({ kind: 'error', text: 'Rapor için bir hesap seçin.' })
-    return
+      return
     }
     try {
       const range = { from, to }
@@ -80,7 +80,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
           </label>
           <div className="actions"><button onClick={run}>Raporları getir</button></div>
         </div>
-                
+
         <NoticeBox notice={notice} />
         <p className="muted">Tutarlar yalnızca başarılı (SUCCESS) işlemleri kapsar. Tarihler UTC'ye göredir.</p>
       </section>
