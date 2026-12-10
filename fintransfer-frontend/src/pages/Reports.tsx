@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { download, get, qs } from '../api'
-import type { AccountMovement, PeriodReport, Summary } from '../types'
+import type { AccountMovement, Page, PeriodReport, Summary, Transaction } from '../types'
 import { dateTime, errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
 export default function Reports({ dir, manager }: { dir: Directory; manager: boolean }) {
@@ -134,7 +134,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
             <tbody>
               {txs?.content.map((t) => (
                 <tr key={t.id}>
-                  <td>#{t.reference}</td>
+                  <td>{t.reference}</td>
                   <td>{dateTime(t.createdAt)}</td>
                   <td>{t.type}</td>
                   <td>{t.sourceAccountId === movement.accountId ? 'Çıkış' : 'Giriş'}</td>

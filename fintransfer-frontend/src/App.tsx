@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth, type Session } from './auth'
 import { useDirectory } from './util'
 import Login from './pages/Login'
@@ -11,26 +11,50 @@ import MyAccounts from './pages/MyAccounts'
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Shell />
-    </AuthProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 
 function Shell() {
-  const { session } = useAuth()
-  return session ? <Workspace session={session} /> : <Login />
+  const { session, expired } = useAuth()
+  const location = useLocation()
+  if (!session) {
+    // Oturum suresi dolduysa giris sonrasi kaldigi sayfaya donulur; bilincli cikista donulmez.
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Navigate to="/login" replace state={expired ? { from: location.pathname } : undefined} />} />
+      </Routes>
+    )
+  }
+  return <Workspace session={session} />
 }
 
-const MANAGER_TABS = ['Müşteriler', 'Hesaplar', 'Geçmiş', 'Raporlar'] as const
-const CUSTOMER_TABS = ['Hesaplarım', 'İşlemler', 'Geçmiş', 'Raporlar'] as const
+const MANAGER_NAV = [
+  { to: '/customers', label: 'Müşteriler' },
+  { to: '/accounts', label: 'Hesaplar' },
+  { to: '/history', label: 'Geçmiş' },
+  { to: '/reports', label: 'Raporlar' },
+]
+const CUSTOMER_NAV = [
+  { to: '/my-accounts', label: 'Hesaplarım' },
+  { to: '/operations', label: 'İşlemler' },
+  { to: '/history', label: 'Geçmiş' },
+  { to: '/reports', label: 'Raporlar' },
+]
 
-// Her rol icin ayri arayuz. Not: bu yalnizca kullanim kolayligidir; yetkiyi backend uygular.
+// Her rol icin ayri arayuz ve ayri adresler. Not: bu yalnizca kullanim kolayligidir; yetkiyi backend uygular.
 function Workspace({ session }: { session: Session }) {
   const { logout } = useAuth()
+  const location = useLocation()
   const manager = session.role === 'MANAGER'
-  const tabs: readonly string[] = manager ? MANAGER_TABS : CUSTOMER_TABS
-  const [tab, setTab] = useState<string>(tabs[0])
+  const nav = manager ? MANAGER_NAV : CUSTOMER_NAV
+  const home = nav[0].to
+  const from = (location.state as { from?: string } | null)?.from
   const dir = useDirectory(session)
 
   return (
@@ -41,8 +65,8 @@ function Workspace({ session }: { session: Session }) {
           {manager ? 'Hesap yöneticisi' : 'Müşteri'}
         </span>
         <nav>
-          {tabs.map((t) => (
-            <button key={t} className={t === tab ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
+          {nav.map((n) => (
+            <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>{n.label}</NavLink>
           ))}
         </nav>
         <div className="who">
@@ -52,12 +76,24 @@ function Workspace({ session }: { session: Session }) {
       </header>
       {dir.error && <div className="notice error">Veriler yüklenemedi: {dir.error}</div>}
       <main>
-        {manager && tab === 'Müşteriler' && <Customers dir={dir} />}
-        {manager && tab === 'Hesaplar' && <Accounts dir={dir} />}
-        {!manager && tab === 'Hesaplarım' && <MyAccounts dir={dir} />}
-        {!manager && tab === 'İşlemler' && <Operations dir={dir} />}
-        {tab === 'Geçmiş' && <History dir={dir} manager={manager} />}
-        {tab === 'Raporlar' && <Reports dir={dir} manager={manager} />}
+        <Routes>
+          {manager ? (
+            <>
+              <Route path="/customers" element={<Customers dir={dir} />} />
+              <Route path="/accounts" element={<Accounts dir={dir} />} />
+            </>
+          ) : (
+            <>
+              <Route path="/my-accounts" element={<MyAccounts dir={dir} />} />
+              <Route path="/operations" element={<Operations dir={dir} />} />
+            </>
+          )}
+          <Route path="/history" element={<History dir={dir} manager={manager} />} />
+          <Route path="/reports" element={<Reports dir={dir} manager={manager} />} />
+          <Route path="/login" element={<Navigate to={from ?? home} replace />} />
+          {/* "/" ve rolun erisemedigi adresler ana sayfaya doner */}
+          <Route path="*" element={<Navigate to={home} replace />} />
+        </Routes>
       </main>
     </div>
   )
