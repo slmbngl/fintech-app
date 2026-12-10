@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { get, qs } from '../api'
+import { download, get, qs } from '../api'
 import type { AccountMovement, PeriodReport, Summary } from '../types'
 import { errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
@@ -13,8 +13,26 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
   const [movement, setMovement] = useState<AccountMovement | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
 
-  async function run() {
+    // Son "Raporları getir" anındaki filtre: dosya, ekrandakiyle birebir aynı olsun diye bunu kullanırız.
+  const [applied, setApplied] = useState<{ from: string; to: string; period: string; accountId: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function exportReport(format: 'xlsx' | 'csv') {
+    if (!applied) return
+    setBusy(true)
     setNotice(null)
+    try {
+      await download('/api/export/report' + qs({ format, ...applied }), 'rapor.' + format)
+    } catch (e) {
+      setNotice({ kind: 'error', text: errorText(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  
+    async function run() {
+    setNotice(null)
+    setApplied(null)
     if (!manager && !accountId) {
       setNotice({ kind: 'error', text: 'Rapor için bir hesap seçin.' })
       return
@@ -30,6 +48,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
       setSummary(s)
       setPeriodic(p)
       setMovement(m)
+      setApplied({ from, to, period, accountId })
     } catch (e) {
       setNotice({ kind: 'error', text: errorText(e) })
     }
@@ -57,6 +76,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
           </label>
           <div className="actions"><button onClick={run}>Raporları getir</button></div>
         </div>
+                
         <NoticeBox notice={notice} />
         <p className="muted">Tutarlar yalnızca başarılı (SUCCESS) işlemleri kapsar. Tarihler UTC'ye göredir.</p>
       </section>
@@ -115,10 +135,29 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
           </table>
         </section>
       )}
+
+      {applied && <ExportMenu busy={busy} onPick={exportReport} />}
     </>
   )
 }
 
+
 function Stat({ label, value }: { label: string; value: string }) {
   return <div className="stat"><div className="stat-label">{label}</div><div className="stat-value">{value}</div></div>
+}
+function ExportMenu({ busy, onPick }: { busy: boolean; onPick: (f: 'xlsx' | 'csv') => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="export-fab">
+      {open && (
+        <div className="export-menu">
+          <button type="button" onClick={() => { setOpen(false); onPick('xlsx') }}>Excel (.xlsx)</button>
+          <button type="button" onClick={() => { setOpen(false); onPick('csv') }}>CSV (.csv)</button>
+        </div>
+      )}
+      <button type="button" className="export-main" disabled={busy} onClick={() => setOpen((o) => !o)}>
+        {busy ? 'Hazırlanıyor…' : 'Raporu indir ▴'}
+      </button>
+    </div>
+  )
 }

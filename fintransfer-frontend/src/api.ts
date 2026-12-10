@@ -71,3 +71,26 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   const s = p.toString()
   return s ? `?${s}` : ''
 }
+export async function download(url: string, fallbackName: string) {
+  let res: Response
+  try {
+    res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  } catch {
+    throw new ApiError(0, { code: 'NETWORK', message: 'Sunucuya ulasilamadi. Backend calisiyor mu?' })
+  }
+  if (res.status === 401 && token) onUnauthorized?.()
+  if (!res.ok) {
+    const text = await res.text()
+    throw new ApiError(res.status, text ? JSON.parse(text) : undefined)
+  }
+  const blob = await res.blob()
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const href = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(href)
+}

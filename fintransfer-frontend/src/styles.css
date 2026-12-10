@@ -42,3 +42,8 @@ td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap
 .row input { flex:1; }
 .wide { grid-column:1 / -1; margin:0; }
 .row { margin-bottom:0; }
+.export-fab { position: fixed; right: 24px; bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 20; }
+.export-main { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); padding: 12px 18px; }
+.export-menu { display: flex; flex-direction: column; background: #fff; border: 1px solid #d0d7e2; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); overflow: hidden; }
+.export-menu button { background: #fff; color: #1f4fd8; border: 0; border-radius: 0; text-align: left; padding: 10px 18px; }
+.export-menu button:hover { background: #eef3ff; }
