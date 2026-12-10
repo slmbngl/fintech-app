@@ -139,9 +139,10 @@ public class ExportService {
                         "Hata kodu"), txRows));
     }
         /** Same data the Reports screen shows, so the file always equals what the user sees. */
-    @Transactional(readOnly = true)
+        @Transactional(readOnly = true)
     public List<Table> reportData(boolean manager, ReportPeriod period, Long accountId,
                                   LocalDate from, LocalDate to) {
+        DateRange range = DateRange.of(from, to);
         List<Table> tables = new ArrayList<>();
 
         if (manager) {
@@ -154,30 +155,32 @@ public class ExportService {
                     row("Bekleyen", s.pendingCount()))));
 
             PeriodReportResponse p = reports.periodic(period, from, to);
-            List<List<Object>> rows = new ArrayList<>();
+            List<List<Object>> periodRows = new ArrayList<>();
             for (PeriodReportResponse.Entry e : p.entries()) {
-                rows.add(row(e.periodStart(), e.totalInflow(), e.totalOutflow(), e.totalTransferVolume(),
+                periodRows.add(row(e.periodStart(), e.totalInflow(), e.totalOutflow(), e.totalTransferVolume(),
                         e.successCount(), e.failedCount(), e.pendingCount()));
             }
             tables.add(new Table("periodic", "Dönemsel rapor (" + period + ")",
                     List.of("Dönem başı", "Giriş", "Çıkış", "Transfer", "Başarılı", "Başarısız", "Bekleyen"),
-                    rows));
+                    periodRows));
         }
 
         if (accountId != null) {
             AccountMovementReportResponse m = reports.accountMovement(accountId, from, to);
-            tables.add(new Table("movement", "Hesap hareketi " + m.accountNumber(), List.of("Alan", "Değer"),
+            tables.add(new Table("movement", "Hesap özeti " + m.accountNumber(), List.of("Alan", "Değer"),
                     List.of(row("Hesap no", m.accountNumber()), row("Güncel bakiye", m.currentBalance()),
                             row("Toplam alacak", m.totalCredited()), row("Toplam borç", m.totalDebited()),
                             row("Net hareket", m.netMovement()), row("Başarılı", m.successCount()),
                             row("Başarısız", m.failedCount()))));
-            List<List<Object>> rows = new ArrayList<>();
-            for (AccountMovementReportResponse.Breakdown b : m.breakdown()) {
-                rows.add(row(b.type().name(), "IN".equals(b.direction()) ? "Giriş" : "Çıkış",
-                        b.status().name(), b.count(), b.totalAmount()));
+
+            List<List<Object>> txRows = new ArrayList<>();
+            for (FinancialTransaction t : transactions.findAll(spec(range, Set.of(accountId)), NEWEST_FIRST)) {
+                boolean outgoing = t.getSourceAccount() != null && accountId.equals(t.getSourceAccount().getId());
+                txRows.add(row(t.getReference(), t.getCreatedAt(), t.getType().name(),
+                        outgoing ? "Çıkış" : "Giriş", t.getStatus().name(), t.getAmount()));
             }
-            tables.add(new Table("breakdown", "Hesap kırılımı",
-                    List.of("Tür", "Yön", "Durum", "Adet", "Toplam tutar"), rows));
+            tables.add(new Table("transactions", "Hesap hareketleri",
+                    List.of("İşlem no", "Tarih", "Tür", "Yön", "Durum", "Tutar"), txRows));
         }
         return tables;
     }

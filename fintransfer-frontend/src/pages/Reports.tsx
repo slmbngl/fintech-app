@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { download, get, qs } from '../api'
 import type { AccountMovement, PeriodReport, Summary } from '../types'
-import { errorText, money, NoticeBox, type Directory, type Notice } from '../util'
+import { dateTime, errorText, money, NoticeBox, type Directory, type Notice } from '../util'
 
 export default function Reports({ dir, manager }: { dir: Directory; manager: boolean }) {
   const [from, setFrom] = useState('')
@@ -16,7 +16,7 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
     // Son "Raporları getir" anındaki filtre: dosya, ekrandakiyle birebir aynı olsun diye bunu kullanırız.
   const [applied, setApplied] = useState<{ from: string; to: string; period: string; accountId: string } | null>(null)
   const [busy, setBusy] = useState(false)
-
+  const [txs, setTxs] = useState<Page<Transaction> | null>(null)
   async function exportReport(format: 'xlsx' | 'csv') {
     if (!applied) return
     setBusy(true)
@@ -35,19 +35,23 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
     setApplied(null)
     if (!manager && !accountId) {
       setNotice({ kind: 'error', text: 'Rapor için bir hesap seçin.' })
-      return
+    return
     }
     try {
       const range = { from, to }
       // Genel ozet ve donemsel raporlar yalnizca yoneticiye aciktir.
-      const [s, p, m] = await Promise.all([
+      const [s, p, m, t] = await Promise.all([
         manager ? get<Summary>('/api/reports/summary' + qs(range)) : Promise.resolve(null),
         manager ? get<PeriodReport>('/api/reports/periodic' + qs({ period, ...range })) : Promise.resolve(null),
         accountId ? get<AccountMovement>(`/api/reports/accounts/${accountId}` + qs(range)) : Promise.resolve(null),
+        accountId
+          ? get<Page<Transaction>>(`/api/accounts/${accountId}/transactions` + qs({ ...range, size: 200, sort: 'createdAt,desc' }))
+          : Promise.resolve(null),
       ])
       setSummary(s)
       setPeriodic(p)
       setMovement(m)
+      setTxs(t)
       setApplied({ from, to, period, accountId })
     } catch (e) {
       setNotice({ kind: 'error', text: errorText(e) })
@@ -126,11 +130,19 @@ export default function Reports({ dir, manager }: { dir: Directory; manager: boo
             <Stat label="Başarısız" value={String(movement.failedCount)} />
           </div>
           <table>
-            <thead><tr><th>Tür</th><th>Yön</th><th>Durum</th><th>Adet</th><th>Toplam tutar</th></tr></thead>
+            <thead><tr><th>İşlem no</th><th>Tarih</th><th>Tür</th><th>Yön</th><th>Durum</th><th>Tutar</th></tr></thead>
             <tbody>
-              {movement.breakdown.map((b, i) => (
-                <tr key={i}><td>{b.type}</td><td>{b.direction === 'IN' ? 'Giriş' : 'Çıkış'}</td><td>{b.status}</td><td>{b.count}</td><td className="num">{money(b.totalAmount)}</td></tr>
+              {txs?.content.map((t) => (
+                <tr key={t.id}>
+                  <td>#{t.reference}</td>
+                  <td>{dateTime(t.createdAt)}</td>
+                  <td>{t.type}</td>
+                  <td>{t.sourceAccountId === movement.accountId ? 'Çıkış' : 'Giriş'}</td>
+                  <td>{t.status}</td>
+                  <td className="num">{money(t.amount)}</td>
+                </tr>
               ))}
+              {txs && txs.content.length === 0 && <tr><td colSpan={6} className="muted">Bu aralıkta işlem yok.</td></tr>}
             </tbody>
           </table>
         </section>
