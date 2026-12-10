@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { post, put } from '../api'
 import type { Customer } from '../types'
 import { dateTime, errorText, NoticeBox, type Directory, type Notice } from '../util'
+import InputDialog from '../InputDialog'
 
 const empty = { firstName: '', lastName: '', email: '', phone: '', password: '' }
 
@@ -9,7 +10,7 @@ export default function Customers({ dir }: { dir: Directory }) {
   const [form, setForm] = useState(empty)
   const [editId, setEditId] = useState<number | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
-
+  const [pwTarget, setPwTarget] = useState<Customer | null>(null)
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
 
   async function submit(e: FormEvent) {
@@ -32,9 +33,8 @@ export default function Customers({ dir }: { dir: Directory }) {
     }
   }
 
-  async function resetPassword(c: Customer) {
-    const password = window.prompt(`${c.firstName} ${c.lastName} için yeni giriş şifresi (en az 8 karakter):`, '')
-    if (password === null) return
+   async function applyPassword(c: Customer, password: string) {
+    setPwTarget(null)
     try {
       await put<void>(`/api/customers/${c.id}/password`, { password })
       setNotice({ kind: 'ok', text: `Müşteri #${c.id} için şifre ayarlandı.` })
@@ -91,7 +91,7 @@ export default function Customers({ dir }: { dir: Directory }) {
                 <td>{dateTime(c.createdAt)}</td>
                 <td className="actions">
                   <button className="link" onClick={() => edit(c)}>Düzenle</button>
-                  <button className="link" onClick={() => resetPassword(c)}>Şifre belirle</button>
+                  <button className="link" onClick={() => setPwTarget(c)}>Şifre belirle</button>
                 </td>
               </tr>
             ))}
@@ -99,6 +99,18 @@ export default function Customers({ dir }: { dir: Directory }) {
           </tbody>
         </table>
       </section>
+      {pwTarget && (
+        <InputDialog
+          title="Şifre belirle"
+          description={`${pwTarget.firstName} ${pwTarget.lastName} için yeni giriş şifresi.`}
+          label="Yeni şifre (en az 8 karakter)"
+          type="password"
+          minLength={8}
+          confirmText="Kaydet"
+          onSubmit={(pw) => applyPassword(pwTarget, pw)}
+          onCancel={() => setPwTarget(null)}
+        />
+      )}
     </>
   )
 }
