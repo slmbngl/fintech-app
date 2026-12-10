@@ -12,7 +12,7 @@ export interface Session {
 
 interface AuthValue {
   session: Session | null
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, expectedRole?: Role) => Promise<void>
   logout: () => void
   expired: boolean
 }
@@ -58,8 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null)
   }, [logout])
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, expectedRole?: Role) => {
     const r = await post<LoginResponse>('/api/auth/login', { email, password })
+    // Sifre dogru ama hesap secilen sekmeye ait degilse oturum acilmaz (yalnizca arayuz ayrimi; yetkiyi backend belirler).
+    if (expectedRole && r.data.role !== expectedRole) {
+      throw new Error(
+        expectedRole === 'MANAGER'
+          ? 'Bu bir müşteri hesabı. Lütfen "Müşteri" sekmesinden giriş yapın.'
+          : 'Bu bir hesap yöneticisi hesabı. Lütfen "Hesap yöneticisi" sekmesinden giriş yapın.',
+      )
+    }
     const s: Session = {
       token: r.data.token,
       email: r.data.email,

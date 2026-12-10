@@ -8,7 +8,8 @@ import Operations from './pages/Operations'
 import History from './pages/History'
 import Reports from './pages/Reports'
 import MyAccounts from './pages/MyAccounts'
-
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 export default function App() {
   return (
     <BrowserRouter>
@@ -28,6 +29,8 @@ function Shell() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace state={expired ? { from: location.pathname } : undefined} />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
       </Routes>
     )
   }

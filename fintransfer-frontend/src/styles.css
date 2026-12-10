@@ -94,3 +94,11 @@ tbody tr:hover { background:#f7f9fe; }
 .modal { animation:pop .18s ease-out; }
 @keyframes fade { from { opacity:0 } to { opacity:1 } }
 @keyframes pop { from { opacity:0; transform:translateY(8px) scale(.98) } to { opacity:1; transform:none } }
+/* Giris ekrani rol secimi */
+.segmented { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin:14px 0 4px; background:#f1f4fa; border:1px solid var(--line); border-radius:12px; }
+.segmented button { background:transparent; color:var(--muted); border:none; padding:9px 12px; border-radius:9px; font-weight:500; }
+.segmented button:hover:not(:disabled) { background:var(--accent-soft); color:var(--accent); border:none; }
+.segmented button.active, .segmented button.active:hover:not(:disabled) { background:#fff; color:var(--accent); box-shadow:var(--shadow); }
+.auth-links { margin:16px 0 0; text-align:center; font-size:14px; }
+.auth-links a { color:var(--accent); text-decoration:none; font-weight:500; }
+.auth-links a:hover { text-decoration:underline; }

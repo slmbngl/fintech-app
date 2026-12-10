@@ -26,26 +26,33 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Stateless JWT security. Coarse rules live here (who must be logged in); the fine rules (role and ownership)
- * are method level {@code @PreAuthorize} annotations on the controllers, next to the endpoint they protect.
+ * Stateless JWT security. Coarse rules live here (who must be logged in); the
+ * fine rules (role and ownership)
+ * are method level {@code @PreAuthorize} annotations on the controllers, next
+ * to the endpoint they protect.
  */
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({ SecurityProperties.class, PasswordResetProperties.class })
 public class SecurityConfig {
 
     private static final int MIN_SECRET_BYTES = 32;
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtConverter,
-                                            RestAuthErrorHandler errorHandler) throws Exception {
+            RestAuthErrorHandler errorHandler) throws Exception {
         http
-                .csrf(AbstractHttpConfigurer::disable)   // no cookies / sessions: bearer tokens only
+                .csrf(AbstractHttpConfigurer::disable) // no cookies / sessions: bearer tokens only
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/forgot-password",
+                                "/api/auth/reset-password")
+                        .permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/forgot-password",
+                                "/api/auth/reset-password", "/api/auth/reset-password/check")
+                        .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errorHandler)
@@ -82,7 +89,10 @@ public class SecurityConfig {
         return NimbusJwtDecoder.withSecretKey(jwtSecretKey).macAlgorithm(MacAlgorithm.HS256).build();
     }
 
-    /** Maps the "role" claim (MANAGER / CUSTOMER) to the authority ROLE_MANAGER / ROLE_CUSTOMER. */
+    /**
+     * Maps the "role" claim (MANAGER / CUSTOMER) to the authority ROLE_MANAGER /
+     * ROLE_CUSTOMER.
+     */
     @Bean
     JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();

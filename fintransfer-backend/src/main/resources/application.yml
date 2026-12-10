@@ -43,7 +43,10 @@ app:
     # First account manager, created at startup only when no manager exists yet.
     bootstrap-manager-email: ${MANAGER_EMAIL:manager@fintransfer.local}
     bootstrap-manager-password: ${MANAGER_PASSWORD:Manager123!}
-
+  password-reset:
+    token-ttl: 30m
+    # Where the web app runs; used to build the link in the reset message.
+    frontend-base-url: ${FRONTEND_URL:http://localhost:5173}
 springdoc:
   swagger-ui:
     # default path (/swagger-ui.html) redirects to /swagger-ui/index.html, which is served by the Swagger UI webjar
