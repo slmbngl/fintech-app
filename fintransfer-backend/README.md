@@ -183,6 +183,3 @@ Tüm hatalar aynı biçimde döner:
 | Kurulum ve çalıştırma adımları | bu README (Hızlı başlangıç) ve klasör README'leri |
 | Mimari ve teknik tercihler | backend README'si, "Mimari ve teknik tercihler" |
 
-## Bilinen sınırlar
-
-Bilinçli olarak yapılmayanlar: giriş yapmış müşterinin kendi şifresini değiştirmesi (şifre yalnızca "şifremi unuttum" akışıyla veya yönetici tarafından sıfırlanır), token yenileme, hesap kilitleme, "şifremi unuttum" için hız sınırı, gerçek e-posta gönderimi (bağlantı backend loguna yazılır), çoklu para birimi. Giriş ekranındaki demo yönetici bilgisi yalnızca gösterim içindir. Ayrıntılar backend README'sindedir.
