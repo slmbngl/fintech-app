@@ -38,46 +38,51 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Base class of all integration tests. They run against a REAL PostgreSQL (no H2): row locks, constraints,
  * triggers and date_trunc must behave exactly like in production.
  *
- * <p>Database selection:
+ * <p>Database selection (see {@link TestDatabase}; no environment variable is needed in the normal case):
  * <ul>
- *   <li>default: a throw-away PostgreSQL container started by Testcontainers (needs Docker);</li>
- *   <li>if the environment variable {@code TEST_DB_URL} is set (e.g. {@code jdbc:postgresql://localhost:5432/fintransfer})
- *       that database is used instead, with {@code TEST_DB_USERNAME} / {@code TEST_DB_PASSWORD}
- *       (default: fintransfer / fintransfer). Flyway creates the schema on first start.</li>
+ *   <li>{@code TEST_DB_URL} (+ {@code TEST_DB_USERNAME} / {@code TEST_DB_PASSWORD}), if set, selects any database;</li>
+ *   <li>otherwise the PostgreSQL started by {@code docker compose up -d postgres} is used, with its own database
+ *       {@code fintransfer_test} that is created automatically;</li>
+ *   <li>if neither is reachable, a throw-away container is started with Testcontainers (needs a working Docker).</li>
  * </ul>
- * Tests never assume an empty database: every test creates its own customers and accounts.
+ * Flyway creates the schema on first start. Tests never assume an empty database: every test creates its own
+ * customers and accounts.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
 
-    private static final PostgreSQLContainer<?> CONTAINER;
+    private static final TestDatabase.Settings EXISTING_DATABASE = TestDatabase.resolve();
+    private static final PostgreSQLContainer<?> CONTAINER =
+            EXISTING_DATABASE == null ? startContainer() : null;
 
-    static {
-        if (System.getenv("TEST_DB_URL") == null) {
-            CONTAINER = new PostgreSQLContainer<>("postgres:16-alpine");
-            CONTAINER.start();
-        } else {
-            CONTAINER = null;
+    private static PostgreSQLContainer<?> startContainer() {
+        try {
+            PostgreSQLContainer<?> container = new PostgreSQLContainer<>("postgres:16-alpine");
+            container.start();
+            return container;
+        } catch (RuntimeException | LinkageError e) {
+            throw new IllegalStateException("""
+
+                    No PostgreSQL for the integration tests.
+                    Start the project database first and run the tests again:
+                        docker compose up -d postgres
+                    (port 5432 taken? start it with POSTGRES_PORT=5433 and run the tests with the same value),
+                    or point TEST_DB_URL at any PostgreSQL. Testcontainers could not start a container either.""", e);
         }
     }
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
-        if (CONTAINER != null) {
+        if (EXISTING_DATABASE != null) {
+            registry.add("spring.datasource.url", EXISTING_DATABASE::url);
+            registry.add("spring.datasource.username", EXISTING_DATABASE::username);
+            registry.add("spring.datasource.password", EXISTING_DATABASE::password);
+        } else {
             registry.add("spring.datasource.url", CONTAINER::getJdbcUrl);
             registry.add("spring.datasource.username", CONTAINER::getUsername);
             registry.add("spring.datasource.password", CONTAINER::getPassword);
-        } else {
-            registry.add("spring.datasource.url", () -> System.getenv("TEST_DB_URL"));
-            registry.add("spring.datasource.username", () -> envOrDefault("TEST_DB_USERNAME", "fintransfer"));
-            registry.add("spring.datasource.password", () -> envOrDefault("TEST_DB_PASSWORD", "fintransfer"));
         }
-    }
-
-    private static String envOrDefault(String name, String defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? defaultValue : value;
     }
 
     @Autowired
